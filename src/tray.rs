@@ -79,6 +79,15 @@ impl ksni::Tray for Sni {
         ksni::ToolTip { title: self.state.tooltip.clone(), ..Default::default() }
     }
 
+    fn watcher_online(&self) {
+        log::info!("tray host appeared");
+    }
+
+    fn watcher_offline(&self, reason: ksni::OfflineReason) -> bool {
+        log::info!("no tray host, waiting for one: {reason:?}");
+        true
+    }
+
     fn activate(&mut self, x: i32, y: i32) {
         self.send(AppEvent::TrayClick(PhysicalPosition::new(x, y)));
     }
@@ -106,7 +115,9 @@ impl Tray {
         // Panels notice new icon files only after their next periodic rescan; until then
         // show the pixmap, then switch to the named icon so the panel looks it up again.
         let sni = Sni { proxy, state: TrayState::default(), named_icon: !fresh };
-        let handle = sni.spawn().context("registering StatusNotifierItem (is a tray host running?)")?;
+        // At login the applet can start before the panel does: don't fail without a tray
+        // host, the item registers itself once one appears.
+        let handle = sni.assume_sni_available(true).spawn().context("registering StatusNotifierItem")?;
         if fresh {
             let h = handle.clone();
             std::thread::spawn(move || {
